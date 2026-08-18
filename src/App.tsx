@@ -241,7 +241,7 @@ export function App() {
       maybeTitle(sid, question || tRef.current.app.shotQuestion);
       const m = currentMaterial();
       const background = [m.resume, m.jd].filter(Boolean).join('\n\n') || undefined;
-      window.mc.shotAsk({ requestId, question, background, imageDataUrl });
+      window.mc.shotAsk({ requestId, question, background, imageDataUrl, answerLang: answerLangRef.current });
     },
     [appendTurn, currentMaterial, maybeTitle],
   );
@@ -508,7 +508,9 @@ export function App() {
 
   const toggleAnswerLang = useCallback(async () => {
     if (!settings) return;
-    const next: AnswerLang = settings.llm.answerLang === 'chinese' ? 'english' : 'chinese';
+    const cycle: AnswerLang[] = ['chinese', 'english', 'japanese'];
+    const idx = cycle.indexOf(settings.llm.answerLang);
+    const next: AnswerLang = cycle[(idx + 1) % cycle.length];
     answerLangRef.current = next;
     const updated = await window.mc.setSettings({ llm: { answerLang: next } });
     setSettings(updated);
@@ -767,7 +769,7 @@ export function App() {
             {settings?.llm.answerWithVision ? t.titlebar.vision : t.titlebar.textOnly}
           </button>
           <button className="btn" onClick={() => void toggleAnswerLang()} title={t.titlebar.answerLangTitle}>
-            {t.titlebar.answerLang(settings?.llm.answerLang === 'english')}
+            {t.titlebar.answerLang(settings?.llm.answerLang ?? 'chinese')}
           </button>
           <button
             className={micActive ? 'btn btn-live' : 'btn'}

@@ -15,6 +15,12 @@ describe('documentation links', () => {
     expect(docUrl(DOCS.quickStart, 'zh')).not.toBe(docUrl(DOCS.quickStart, 'en'));
   });
 
+  it('falls back to English for a language variant that is not published', () => {
+    // ja docs do not exist in the repo yet — the URL must not be undefined
+    expect(docUrl(DOCS.quickStart, 'ja')).toContain('QUICK_START.en.md');
+    expect(docUrl(DOCS.quickStart, 'ja')).toBe(docUrl(DOCS.quickStart, 'en'));
+  });
+
   it('returns a single-language doc unchanged', () => {
     // macOS packaging is not shipped yet, so that guide exists in English only
     expect(docUrl(DOCS.installMacos, 'zh')).toBe(DOCS.installMacos);

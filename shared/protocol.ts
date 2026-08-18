@@ -11,8 +11,8 @@ export type { TrayCommand, TrayRendererCommand } from './trayMenu';
 
 // ---------- Settings ----------
 
-export type AsrLanguage = 'auto' | 'chinese' | 'english';
-export type AnswerLang = 'chinese' | 'english';
+export type AsrLanguage = 'auto' | 'chinese' | 'english' | 'japanese';
+export type AnswerLang = 'chinese' | 'english' | 'japanese';
 /** who is speaking: the other party (system audio) vs the user (microphone) */
 export type Speaker = 'them' | 'me';
 /** answer-body font size (right pane only) */
@@ -20,7 +20,7 @@ export type FontScale = 'small' | 'medium' | 'large';
 /** UI theme; 'system' follows prefers-color-scheme */
 export type ThemeMode = 'dark' | 'light' | 'system';
 /** UI display language (independent of answerLang, which steers the LLM) */
-export type UiLang = 'zh' | 'en';
+export type UiLang = 'zh' | 'en' | 'ja';
 /** per-session material slots: resume vs job description */
 export type KbSlot = 'resume' | 'jd';
 

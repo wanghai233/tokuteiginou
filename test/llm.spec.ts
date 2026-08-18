@@ -149,6 +149,16 @@ describe('buildAnswerMessages', () => {
       answerLang: 'english',
     });
     expect(enCont[0].content).toContain('【英文】');
+
+    const ja = buildAnswerMessages({
+      mode: 'segment',
+      question: 'x',
+      recentTranscript: [],
+      answerLang: 'japanese',
+    });
+    expect(ja[0].content).toContain('【日文】');
+    expect(ja[0].content).not.toContain('【中文】');
+    expect(ja[0].content).not.toContain('【英文】');
   });
 });
 
@@ -409,7 +419,10 @@ describe('langDirective', () => {
   it('produces a distinct hook per language', () => {
     expect(langDirective('chinese')).toContain('中文');
     expect(langDirective('english')).toContain('英文');
+    expect(langDirective('japanese')).toContain('日文');
     expect(langDirective('chinese')).not.toBe(langDirective('english'));
+    expect(langDirective('chinese')).not.toBe(langDirective('japanese'));
+    expect(langDirective('english')).not.toBe(langDirective('japanese'));
   });
 });
 
@@ -449,6 +462,16 @@ describe('buildVisionMessages', () => {
     const msgs = buildVisionMessages('  ', 'data:image/png;base64,AAA');
     const content = msgs[1].content as Array<{ type: string; text?: string }>;
     expect(content[1].text).toContain('要点');
+  });
+
+  it('steers the vision reply language (default chinese, japanese supported)', () => {
+    const zh = buildVisionMessages('x', 'data:image/png;base64,A');
+    expect(String(zh[0].content)).toContain('用中文简明回答');
+    const en = buildVisionMessages('x', 'data:image/png;base64,A', undefined, 'english');
+    expect(String(en[0].content)).toContain('Answer concisely in English');
+    const ja = buildVisionMessages('x', 'data:image/png;base64,A', undefined, 'japanese');
+    expect(String(ja[0].content)).toContain('日本語で簡潔に回答してください');
+    expect(String(ja[0].content)).not.toContain('用中文简明回答');
   });
 });
 

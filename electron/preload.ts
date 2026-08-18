@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   IPC,
+  type AnswerLang,
   type AppInfo,
   type AsrEvent,
   type KbSlot,
@@ -46,6 +47,7 @@ export interface McApi {
     question: string;
     background?: string;
     imageDataUrl?: string;
+    answerLang?: AnswerLang;
   }): void;
   /** capture full screen, drag a stealth region overlay; returns cropped dataURL or null */
   pickRegion(): Promise<string | null>;

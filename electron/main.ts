@@ -52,7 +52,7 @@ import {
   buildVisionMessages,
   clampMemo,
 } from './llm/prompts';
-import type { AppInfo, PublicSettings, UiLang } from '../shared/protocol';
+import type { AnswerLang, AppInfo, PublicSettings, UiLang } from '../shared/protocol';
 import {
   IPC,
   type AsrEvent,
@@ -520,8 +520,9 @@ function bootstrap(): void {
   }
 
   app.whenReady().then(() => {
-    // users who never chose a UI language get their OS language (zh → zh, else en)
-    osLang = app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    // users who never chose a UI language get their OS language (zh → zh, ja → ja, else en)
+    const locale = app.getLocale().toLowerCase();
+    osLang = locale.startsWith('zh') ? 'zh' : locale.startsWith('ja') ? 'ja' : 'en';
     settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), cipher(), osLang);
     knowledge = new KnowledgeStore(join(app.getPath('userData'), 'knowledge.md'));
     sessionStore = new SessionStore(join(app.getPath('userData'), 'sessions.json'));
@@ -1053,7 +1054,16 @@ function bootstrap(): void {
     // the capture automatically (content protection). ----
     ipcMain.on(
       IPC.shotAsk,
-      (_e, payload: { requestId: string; question: string; background?: string; imageDataUrl?: string }) => {
+      (
+        _e,
+        payload: {
+          requestId: string;
+          question: string;
+          background?: string;
+          imageDataUrl?: string;
+          answerLang?: AnswerLang;
+        },
+      ) => {
       const sendEv = (ev: LlmEvent) => win?.webContents.send(IPC.llmEvent, ev);
       const vision = settings.data.vision;
       const apiKey = settings.getVisionApiKey();
@@ -1077,7 +1087,12 @@ function bootstrap(): void {
         .then((dataUrl) =>
           visionChat(
             { baseUrl: vision.baseUrl!, model: vision.model!, apiKey, proxyUrl: vision.proxyUrl },
-            buildVisionMessages(payload.question, dataUrl, payload.background || knowledge.text),
+            buildVisionMessages(
+              payload.question,
+              dataUrl,
+              payload.background || knowledge.text,
+              payload.answerLang ?? settings.data.llm.answerLang,
+            ),
             ac.signal,
           ),
         )

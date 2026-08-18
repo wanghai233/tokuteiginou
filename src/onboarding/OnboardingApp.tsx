@@ -123,7 +123,7 @@ export function OnboardingApp() {
   }, []);
 
   const toggleLang = useCallback(async () => {
-    const next: UiLang = lang === 'zh' ? 'en' : 'zh';
+    const next: UiLang = lang === 'zh' ? 'en' : lang === 'en' ? 'ja' : 'zh';
     setLang(next);
     try {
       setSettings(await window.mcSetup.setSettings({ ui: { lang: next } }));

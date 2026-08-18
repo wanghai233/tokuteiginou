@@ -17,13 +17,18 @@ export { isLikelyQuestion, classifyQuestion };
 
 export const MAX_CONTEXT_CHARS = 2400;
 
-export type AnswerLang = 'chinese' | 'english';
+export type AnswerLang = 'chinese' | 'english' | 'japanese';
 
 /** The prompt hook that steers DeepSeek's reply language (R: 模式选择). */
 export function langDirective(lang: AnswerLang): string {
-  return lang === 'english'
-    ? '- 用【英文】输出我要念的话；必要时在最后附一句极简中文备注。'
-    : '- 用【中文】输出。';
+  switch (lang) {
+    case 'english':
+      return '- 用【英文】输出我要念的话；必要时在最后附一句极简中文备注。';
+    case 'japanese':
+      return '- 用【日文】输出我要念的话；必要时在最后附一句极简中文备注。';
+    default:
+      return '- 用【中文】输出。';
+  }
 }
 
 /** teleprompter persona: the output IS what the user reads aloud, verbatim */
@@ -230,10 +235,17 @@ export function buildVisionMessages(
   question: string,
   imageDataUrl: string,
   background?: string,
+  lang: AnswerLang = 'chinese',
 ): ChatMessage[] {
   const bg = (background ?? '').trim();
+  // reply-language hook for the vision path (same tri-state as the text LLM)
+  const langInstr: Record<AnswerLang, string> = {
+    chinese: '用中文简明回答',
+    english: 'Answer concisely in English',
+    japanese: '日本語で簡潔に回答してください',
+  };
   const sys =
-    '你是会议助手。用户发来一张屏幕截图（通常是对方共享的 PPT/文档或一道题目）。用中文简明回答用户关于截图的问题；若是提问/题目，给出用户可以直接说的回答要点或解题思路。' +
+    `你是会议助手。用户发来一张屏幕截图（通常是对方共享的 PPT/文档或一道题目）。${langInstr[lang]}用户关于截图的问题；若是提问/题目，给出用户可以直接说的回答要点或解题思路。` +
     (bg
       ? `\n\n===== 本人资料与知识库（作答时优先采用） =====\n${bg.slice(0, MAX_BACKGROUND_CHARS)}\n===== 资料结束 =====`
       : '');

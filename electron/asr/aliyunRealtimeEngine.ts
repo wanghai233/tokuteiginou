@@ -41,6 +41,7 @@ export function f32ToPcm16(pcm: Float32Array): Buffer {
 export function languageHints(language?: 'auto' | string): string[] | undefined {
   if (language === 'chinese') return ['zh'];
   if (language === 'english') return ['en'];
+  if (language === 'japanese') return ['ja'];
   return undefined; // auto: let the service detect (fun-asr handles zh/en mixing)
 }
 

@@ -15,10 +15,11 @@ const REPO = 'https://github.com/JWM0203/MeetingCopilot';
 /** the docs are read on GitHub, so link the rendered blob, not a raw file */
 const BLOB = `${REPO}/blob/main`;
 
-/** a document that exists in both UI languages */
+/** a document that exists in both UI languages (ja falls back to en) */
 export interface LocalizedDoc {
   zh: string;
   en: string;
+  ja?: string;
 }
 
 export const DOCS = {
@@ -55,9 +56,11 @@ export const DOCS = {
   },
 } as const;
 
-/** pick the language variant; a single-language doc is returned as-is */
+/** pick the language variant; a single-language doc is returned as-is, and a
+ * missing variant (e.g. ja docs not published yet) falls back to English */
 export function docUrl(doc: LocalizedDoc | string, lang: UiLang): string {
-  return typeof doc === 'string' ? doc : doc[lang];
+  if (typeof doc === 'string') return doc;
+  return doc[lang] ?? doc.en;
 }
 
 /** every URL this module can hand to the main process (used by the test) */

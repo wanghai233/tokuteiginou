@@ -77,7 +77,41 @@ const en: MainDict = {
     'The window is hidden — reopen it from the tray icon. The tray menu also has Quit.',
 };
 
-const dicts: Record<UiLang, MainDict> = { zh, en };
+const ja: MainDict = {
+  regionTip: '認識する領域をドラッグで選択 · Esc でキャンセル',
+  kbImportTitle: '個人ナレッジベースをインポート（.md / .txt）',
+  docFilter: 'ドキュメント',
+  pickResumeTitle: '自分の履歴書をインポート（md/txt/docx/pdf）',
+  pickJdTitle: '求人JDをインポート（md/txt/docx/pdf）',
+  noApiKey: 'API Key が未設定です。設定で入力してから再試行してください',
+  noApiKeyShort: 'API Key 未設定',
+  noVision: '視覚モデルが未設定です：設定で Vision Base URL / モデル / Key を入力してください（例：MiMo / Gemini）',
+  sidecarFail: (msg: string) => `ローカル ASR エンジンの起動に失敗しました：${msg}`,
+  /** wraps the ASR worker's own (English, log-friendly) engine diagnostics */
+  asrEngineFail: (msg: string) => `音声認識エンジンの異常：${msg}`,
+  setupQuitTitle: '設定が完了していません',
+  setupQuitMessage: '設定はまだ完了していません。終了しますか？ 後で設定からウィザードを再度開けます。',
+  setupQuitConfirm: '終了',
+  setupQuitCancel: '設定を続ける',
+  tray: {
+    brand: 'MeetingCopilot',
+    showWindow: 'ウィンドウを表示',
+    hideWindow: 'ウィンドウを隠す',
+    startCapture: '文字起こし開始',
+    stopCapture: '文字起こし停止',
+    newSession: '新しいセッション',
+    settings: '設定',
+    serviceStatus: 'サービス状態',
+    help: 'ヘルプとチュートリアル',
+    checkUpdates: '更新を確認',
+    quit: '終了',
+    capturing: '文字起こし中',
+  },
+  trayNoticeTitle: 'MeetingCopilot は実行中です',
+  trayNoticeBody: 'ウィンドウは非表示です。トレイアイコンから再度開けます。トレイメニューから終了もできます。',
+};
+
+const dicts: Record<UiLang, MainDict> = { zh, en, ja };
 
 export function mainStrings(lang: UiLang | undefined, fallback: UiLang): MainDict {
   return dicts[lang ?? fallback];

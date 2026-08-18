@@ -585,6 +585,7 @@ export function SettingsPanel({
           <option value="auto">{t.settings.asrLangAuto}</option>
           <option value="chinese">{t.settings.asrLangZh}</option>
           <option value="english">{t.settings.asrLangEn}</option>
+          <option value="japanese">{t.settings.asrLangJa}</option>
         </select>
       </div>
 
@@ -603,6 +604,7 @@ export function SettingsPanel({
         <select value={answerLang} onChange={(e) => setAnswerLang(e.target.value as AnswerLang)}>
           <option value="chinese">{t.settings.answerLangZh}</option>
           <option value="english">{t.settings.answerLangEn}</option>
+          <option value="japanese">{t.settings.answerLangJa}</option>
         </select>
       </div>
 
@@ -611,6 +613,7 @@ export function SettingsPanel({
         <select value={uiLang} onChange={(e) => setUiLang(e.target.value as UiLang)}>
           <option value="zh">中文</option>
           <option value="en">English</option>
+          <option value="ja">日本語</option>
         </select>
       </div>
       <div className="settings-row">
