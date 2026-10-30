@@ -29,7 +29,7 @@ describe('documentation links', () => {
 
   it('links the rendered docs, never a raw.githubusercontent path', () => {
     for (const url of allDocUrls()) {
-      expect(url.startsWith('https://github.com/JWM0203/MeetingCopilot'), url).toBe(true);
+      expect(url.startsWith('https://github.com/wanghai233/tokuteiginou'), url).toBe(true);
     }
   });
 });

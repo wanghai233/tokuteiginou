@@ -23,7 +23,7 @@ macOS 版保留了完整链路——流式转录、提词式回答、简历/JD �
 ## 安装与启动
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
+git clone https://github.com/wanghai233/tokuteiginou.git
 cd MeetingCopilot
 npm install        # postinstall 自动应用 patches/（transformers.js 补丁，勿删）
 npm run build

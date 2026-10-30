@@ -16,3 +16,6 @@ models/
 HANDOFF.md
 PLAN.en.md
 PLAN.zh.md
+
+# Local verification fixtures and screenshots
+.test-tmp/

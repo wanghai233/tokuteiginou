@@ -105,7 +105,7 @@ describe('providerCatalog', () => {
   it('matches the values that used to be hardcoded in SettingsPanel', () => {
     expect(findPresetById('deepseek.text.fast')).toMatchObject({
       baseUrl: 'https://api.deepseek.com/v1',
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
     });
     expect(findPresetById('aliyun.cn.asr.fun-realtime')).toMatchObject({
       baseUrl: 'wss://dashscope.aliyuncs.com/api-ws/v1/inference',
@@ -154,5 +154,16 @@ describe('providerCatalog', () => {
     expect(
       findPresetByEndpoint('https://api.xiaomimimo.com/v1', 'mimo-v2.5-asr', 'text-llm'),
     ).toBeUndefined();
+  });
+});
+
+
+describe('OpenAI BYOK presets', () => {
+  it('provides text and screenshot presets on the official API endpoint', () => {
+    for (const id of ['openai.text.fast', 'openai.vision']) {
+      const preset = findPresetById(id)!;
+      expect(preset).toMatchObject({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' });
+      expect(providerIdForEndpoint(preset.baseUrl, preset.model, preset.capability)).toBe('openai');
+    }
   });
 });

@@ -178,6 +178,7 @@ export interface SettingsFile {
     verification?: ProviderVerification;
   };
   asr: {
+    autoTranslate?: boolean;
     language: AsrLanguage;
     /** override models dir; default %APPDATA%/MeetingCopilot/models */
     modelsDir?: string;
@@ -272,6 +273,7 @@ export interface PublicSettings {
   /** personal knowledge base (resume/notes) loaded from an .md file */
   knowledge: { chars: number };
   asr: {
+    autoTranslate?: boolean;
     language: AsrLanguage;
     modelsDir?: string;
     backend: 'local' | 'cloud' | 'cloud-realtime' | 'local-realtime';
@@ -330,6 +332,7 @@ export interface SettingsPatch {
     verification?: ProviderVerification;
   };
   asr?: {
+    autoTranslate?: boolean;
     language?: AsrLanguage;
     backend?: 'local' | 'cloud' | 'cloud-realtime' | 'local-realtime';
     providerId?: ProviderId;
@@ -512,6 +515,8 @@ export const IPC = {
    * did-finish-load still races the subscription, so the renderer pulls. */
   asrReplay: 'asr:replay',
   /** invoke: () => PublicSettings */
+  settingsOpen: 'settings:open',
+  settingsChanged: 'settings:changed',
   settingsGet: 'settings:get',
   /** invoke: (SettingsPatch) => PublicSettings */
   settingsSet: 'settings:set',
@@ -538,6 +543,9 @@ export const IPC = {
   stealthSet: 'stealth:set',
   /** send: hide window */
   winHide: 'win:hide',
+  winToggleMaximize: 'win:toggle-maximize',
+  winIsMaximized: 'win:is-maximized',
+  winMaximizedChanged: 'win:maximized-changed',
   /** send: quit app (clean) */
   appQuit: 'app:quit',
   /** main -> renderer: request auto start capture (dev/E2E) */

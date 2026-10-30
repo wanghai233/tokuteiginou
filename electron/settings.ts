@@ -61,15 +61,13 @@ export function defaultSettings(platform: string = process.platform): SettingsFi
     },
     llm: {
       baseUrl: 'https://api.deepseek.com/v1',
-      // 'deepseek-chat' = v4-flash in NON-thinking mode (first token ~0.4 s).
-      // Plain 'deepseek-v4-flash' streams a long reasoning_content chain first
-      // — too slow for a live copilot (measured 2026-07-09).
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       answerLang: 'chinese',
       answerWithVision: false,
     },
     vision: {},
     asr: {
+      autoTranslate: false,
       language: 'auto',
       // default = local Fun-ASR-Nano via the auto-spawned sidecar: free,
       // private, zh+en good with punctuation (user decision 2026-07-10)
@@ -79,6 +77,7 @@ export function defaultSettings(platform: string = process.platform): SettingsFi
       localRealtime: { model: 'fun-asr-nano' },
     },
     ui: {
+      lang: 'zh',
       stealth: true,
       hotkeyToggle: hotkeys.toggle,
       hotkeyShot: hotkeys.shot,
@@ -417,6 +416,7 @@ export class SettingsStore {
         verification: d.vision.verification,
       },
       asr: {
+        autoTranslate: d.asr.autoTranslate ?? false,
         language: d.asr.language,
         modelsDir: d.asr.modelsDir,
         backend: d.asr.backend ?? 'local',
@@ -441,7 +441,7 @@ export class SettingsStore {
       knowledge: { chars: 0 },
       ui: {
         ...d.ui,
-        lang: d.ui.lang ?? this.fallbackUiLang,
+        lang: 'zh',
         // both are optional on disk (files written before Phase 4 lack them)
         // but always booleans on the wire, so the UI needs no ?? dance
         autoLaunch: !!d.ui.autoLaunch,

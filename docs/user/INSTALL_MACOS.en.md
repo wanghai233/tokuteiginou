@@ -18,7 +18,7 @@ The app itself is macOS-aware: the wizard, the tray, cloud transcription, AI ans
 ## Run from source
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
+git clone https://github.com/wanghai233/tokuteiginou.git
 cd MeetingCopilot
 npm install        # postinstall applies patches/ — do not remove it
 npm run build

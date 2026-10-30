@@ -17,7 +17,7 @@ describe('isAllowedExternalUrl', () => {
     expect(isAllowedExternalUrl('https://help.aliyun.com/zh/model-studio/get-api-key#step-2')).toBe(
       true,
     );
-    expect(isAllowedExternalUrl('https://github.com/JWM0203/MeetingCopilot')).toBe(true);
+    expect(isAllowedExternalUrl('https://github.com/wanghai233/tokuteiginou')).toBe(true);
   });
 
   it('rejects plain http even on an allowlisted host', () => {
@@ -64,6 +64,8 @@ describe('isAllowedExternalUrl', () => {
   it('keeps the allowlist to the exact hosts the spec pinned', () => {
     expect([...EXTERNAL_LINK_ALLOWED_HOSTS].sort()).toEqual(
       [
+        'developers.openai.com',
+        'platform.openai.com',
         'ai.google.dev',
         'aistudio.google.com',
         'api-docs.deepseek.com',

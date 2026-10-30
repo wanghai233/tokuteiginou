@@ -35,7 +35,7 @@ describe('SettingsStore', () => {
   it('boots with defaults when no file exists', () => {
     const s = new SettingsStore(file, fakeCipher);
     expect(s.data).toEqual(defaultSettings());
-    expect(s.data.llm.model).toBe('deepseek-chat');
+    expect(s.data.llm.model).toBe('deepseek-flash');
     expect(s.data.llm.answerLang).toBe('chinese');
     expect(s.data.ui.stealth).toBe(true);
     // v2: a brand new profile has never seen the wizard
@@ -628,5 +628,30 @@ describe('SettingsStore.recordVerification', () => {
     expect(s.getApiKeyForSlot('asr-cloud')).toBe('sk-seg-3333');
     expect(s.getApiKeyForSlot('asr-realtime')).toBe('sk-rt-4444');
     expect(new SettingsStore(join(dir, 'other.json'), fakeCipher).getApiKeyForSlot('llm')).toBeUndefined();
+  });
+});
+
+
+describe('Chinese interface policy', () => {
+  it('always exposes Chinese even for an existing English profile or Japanese OS', () => {
+    const store = new SettingsStore(file, fakeCipher, 'ja');
+    store.applyPatch({ ui: { lang: 'en' } });
+    expect(store.getPublic().ui.lang).toBe('zh');
+  });
+});
+
+
+describe('optional transcript translation', () => {
+  it('defaults to off for new and existing profiles without a preference', () => {
+    expect(new SettingsStore(file, fakeCipher).getPublic().asr.autoTranslate).toBe(false);
+    writeFileSync(file, JSON.stringify({ version: 2, asr: { language: 'japanese' } }));
+    expect(new SettingsStore(file, fakeCipher).getPublic().asr.autoTranslate).toBe(false);
+  });
+  it('persists both enabled and disabled preferences without changing the language', () => {
+    const store = new SettingsStore(file, fakeCipher);
+    store.applyPatch({ asr: { language: 'japanese', autoTranslate: true } });
+    expect(new SettingsStore(file, fakeCipher).getPublic().asr).toMatchObject({ autoTranslate: true, language: 'japanese' });
+    store.applyPatch({ asr: { autoTranslate: false } });
+    expect(new SettingsStore(file, fakeCipher).getPublic().asr).toMatchObject({ autoTranslate: false, language: 'japanese' });
   });
 });

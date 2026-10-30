@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   AnswerLang,
   AsrLanguage,
@@ -8,14 +8,11 @@ import type {
   ProviderVerification,
   PublicSettings,
   ThemeMode,
-  UiLang,
 } from '../../shared/protocol';
 import {
   LOCAL_REALTIME_MODELS,
   PROVIDER_HELP,
-  findPresetById,
   findPresetByEndpoint,
-  presetsForCapability,
   providerIdForEndpoint,
   type ProviderCapability,
   type ProviderPreset,
@@ -29,6 +26,8 @@ import {
 import { sanitizeApiKeyInput } from '../../shared/keyInput';
 import { listMics } from '../audio/micCapture';
 import { useT } from '../i18n';
+import { SettingsHelp } from './SettingsHelp';
+import { ProviderFields } from './ProviderFields';
 import { ConnectionResult } from './providers/ConnectionResult';
 import { connectionResultCopy } from './providers/copy';
 
@@ -107,9 +106,8 @@ function publicSlot(
 
 /**
  * BYOK settings (R7). Reorganised in Phase 2 into 常用 / 高级 (SPEC §G) and
- * fed by shared/providerCatalog.ts instead of the local preset constants that
- * used to live here — the wizard and this panel now offer exactly the same
- * providers, selected by stable preset id rather than by URL matching.
+ * Provider metadata is shared with onboarding; the settings UI filters
+ * choices by capability and keeps legacy configurations readable.
  * baseUrl/model keep being stored in settings for compatibility; providerId is
  * derived from them at save time.
  */
@@ -117,25 +115,20 @@ export function SettingsPanel({
   settings,
   onSaved,
   onClose,
-  onRerunWizard,
-  onOpenDiagnostics,
-  onOpenHelp,
 }: {
   settings: PublicSettings;
   onSaved: (s: PublicSettings) => void;
   onClose: () => void;
-  /** opens the first-run wizard again (main window stays alive) */
-  onRerunWizard?: () => void;
-  /** 高级 entry into the local support report */
-  onOpenDiagnostics?: () => void;
-  /** in-app help center (also reachable from the tray) */
-  onOpenHelp?: () => void;
 }) {
   const t = useT();
   const [baseUrl, setBaseUrl] = useState(settings.llm.baseUrl);
-  const [model, setModel] = useState(settings.llm.model);
+  const [model, setModel] = useState(
+    settings.llm.model === 'deepseek-chat' && settings.llm.baseUrl.replace(/\/+$/, '') === 'https://api.deepseek.com/v1'
+      ? 'deepseek-flash' : settings.llm.model,
+  );
   const [answerLang, setAnswerLang] = useState<AnswerLang>(settings.llm.answerLang);
   const [language, setLanguage] = useState<AsrLanguage>(settings.asr.language);
+  const [autoTranslate, setAutoTranslate] = useState(settings.asr.autoTranslate ?? false);
   const [hotkey, setHotkey] = useState(settings.ui.hotkeyToggle);
   const [visionBaseUrl, setVisionBaseUrl] = useState(settings.vision.baseUrl ?? '');
   const [visionModel, setVisionModel] = useState(settings.vision.model ?? '');
@@ -152,11 +145,15 @@ export function SettingsPanel({
   const [autoLaunch, setAutoLaunch] = useState(settings.ui.autoLaunch);
   const [fontScale, setFontScale] = useState<FontScale>(settings.ui.fontScale ?? 'medium');
   const [theme, setTheme] = useState<ThemeMode>(settings.ui.theme ?? 'dark');
-  const [uiLang, setUiLang] = useState<UiLang>(settings.ui.lang);
   const [themDeviceId, setThemDeviceId] = useState(settings.audio.themDeviceId ?? '');
   const [micDeviceId, setMicDeviceId] = useState(settings.audio.micDeviceId ?? '');
   const [devices, setDevices] = useState<{ deviceId: string; label: string }[]>([]);
   const [saving, setSaving] = useState(false);
+  const [category, setCategory] = useState('asr');
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { contentRef.current?.scrollTo(0, 0); }, [category]);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
   /** weak-crypto confirmation is pending; nothing has been sent to main yet */
   const [confirmWeak, setConfirmWeak] = useState(false);
 
@@ -222,9 +219,6 @@ export function SettingsPanel({
     return v.lastTestOk ? t.settings.testLastOk(when, v.latencyMs) : t.settings.testLastFail(when);
   };
 
-  /** preset display name in the current UI language */
-  const presetName = (p: ProviderPreset): string => (t.uiLang === 'zh' ? p.nameZh : p.nameEn);
-
   /** a save that would persist at least one NEW plaintext key (a deletion is
    * `''`, which never writes a secret and therefore needs no warning) */
   const savesAKey = (): boolean =>
@@ -246,7 +240,18 @@ export function SettingsPanel({
   const save = async () => {
     setConfirmWeak(false);
     setSaving(true);
+    setSaveError('');
+    setSaveMessage('');
     try {
+      for (const [slotId, key, target] of [
+        ['llm', llmKey, llmTarget()], ['vision', visionKey, visionTarget()],
+        ['asr-cloud', cloudKey, cloudTarget()], ['asr-realtime', rtKey, rtTarget()],
+      ] as const) {
+        if (publicSlot(live, slotId).apiKeySet && !credentialMatches(slotId, target) && key.patchValue() === undefined) {
+          setSaveError('切换 API 地址后，请填写对应服务商的 API Key，或先恢复原地址。');
+          return;
+        }
+      }
       const llmApiKey = llmKey.patchValue();
       const visionApiKey = visionKey.patchValue();
       const cloudApiKey = cloudKey.patchValue();
@@ -267,6 +272,7 @@ export function SettingsPanel({
           ...(visionApiKey !== undefined ? { apiKey: visionApiKey } : {}),
         },
         asr: {
+          autoTranslate,
           language,
           backend: asrBackend,
           // local backends have no cloud provider; leave the stored value alone
@@ -304,7 +310,7 @@ export function SettingsPanel({
           hotkeyShot: hotkeyShot.trim(),
           fontScale,
           theme,
-          lang: uiLang,
+          lang: 'zh',
           autoLaunch,
         },
         audio: {
@@ -316,43 +322,41 @@ export function SettingsPanel({
       visionKey.reset();
       cloudKey.reset();
       rtKey.reset();
+      setLive(next);
+      setSaveMessage('设置已保存，并已同步到主界面。');
       onSaved(next);
+    } catch {
+      setSaveError('保存失败，请检查配置后重试。你的输入已保留。');
     } finally {
       setSaving(false);
     }
   };
 
-  /** provider dropdown driven by the catalog; the value is always the truth
-   * derived from the stored baseUrl+model, so an unmatched pair reads 自定义 */
   const providerSelect = (
     capability: ProviderCapability,
     currentBaseUrl: string,
     currentModel: string,
-    onPick: (p: ProviderPreset) => void,
-  ) => {
-    const presets = presetsForCapability(capability).filter((p) => p.baseUrl && p.model);
-    const current = findPresetByEndpoint(currentBaseUrl, currentModel, capability);
-    return (
-      <select
-        value={current?.id ?? ''}
-        onChange={(e) => {
-          const p = findPresetById(e.target.value);
-          if (p) onPick(p);
-        }}
-      >
-        {!current && <option value="">{t.settings.providerCustom}</option>}
-        {presets.map((p) => (
-          <option key={p.id} value={p.id}>
-            {presetName(p)}
-          </option>
-        ))}
-      </select>
-    );
+    onPick: (p: Pick<ProviderPreset, 'id' | 'baseUrl' | 'model' | 'defaultProxyUrl'>) => void,
+  ) => <ProviderFields capability={capability} baseUrl={currentBaseUrl} model={currentModel}
+    onChange={(url, nextModel, preset) => {
+      if (url !== currentBaseUrl) {
+        const key = capability === 'text-llm' ? llmKey : capability === 'vision' ? visionKey
+          : capability === 'asr-realtime' ? rtKey : cloudKey;
+        key.reset();
+      }
+      onPick(preset ?? { id: '', baseUrl: url, model: nextModel });
+    }} />;
+
+  const credentialMatches = (slot: ProviderSlot, target: EndpointTarget) => {
+    const original = slot === 'llm' ? live.llm : slot === 'vision' ? live.vision
+      : slot === 'asr-cloud' ? live.asr.cloud : live.asr.realtime;
+    return (original.baseUrl ?? '').trim().replace(/\/+$/, '').toLowerCase()
+      === target.baseUrl.trim().replace(/\/+$/, '').toLowerCase();
   };
 
   const keyRow = (label: string, slot: KeySlot, slotId: ProviderSlot, target: EndpointTarget) => {
     const pub = publicSlot(live, slotId);
-    const apiKeySet = pub.apiKeySet;
+    const apiKeySet = pub.apiKeySet && credentialMatches(slotId, target);
     const hint = pub.apiKeyHint;
     const state = tests[slotId];
     const candidate = sanitizeApiKeyInput(slot.value).value;
@@ -486,24 +490,6 @@ export function SettingsPanel({
     slot: 'asr-realtime',
   });
 
-  const asrSummary = (): string => {
-    if (asrBackend === 'local') return t.settings.asrLocalWhisper;
-    if (asrBackend === 'local-realtime') {
-      const m = LOCAL_REALTIME_MODELS.find((x) => x.value === rtLocalModel);
-      return m ? (t.uiLang === 'zh' ? m.nameZh : m.nameEn) : rtLocalModel;
-    }
-    const p =
-      asrBackend === 'cloud-realtime'
-        ? findPresetByEndpoint(rtBaseUrl, rtModel, 'asr-realtime')
-        : findPresetByEndpoint(cloudBaseUrl, cloudModel, 'asr-segment');
-    return p ? presetName(p) : t.settings.providerCustom;
-  };
-
-  const llmSummary = (): string => {
-    const p = findPresetByEndpoint(baseUrl, model, 'text-llm');
-    return p ? presetName(p) : `${model || '—'}`;
-  };
-
   const deviceOptions = (
     <>
       <option value="">{t.settings.deviceDefault}</option>
@@ -515,31 +501,46 @@ export function SettingsPanel({
     </>
   );
 
+  const categories = [
+    { id: 'asr', title: '实时转录', description: '配置会议声音的识别服务商、模型与语种。' },
+    { id: 'llm', title: '提词与翻译', description: '配置提词答案和自动中文翻译使用的大模型。' },
+    { id: 'audio', title: '音频设备', description: '设置对方声音与自己的麦克风输入。' },
+    { id: 'appearance', title: '窗口与快捷键', description: '调整阅读体验、全局快捷键及启动行为。' },
+    { id: 'vision', title: '截图问答', description: '为框选截图配置视觉模型。' },
+    { id: 'help', title: '帮助与诊断', description: '查看使用教程、连接诊断或重新配置。' },
+  ];
+  const selected = categories.find((item) => item.id === category)!;
   return (
-    <div className="settings">
-      {/* ---------------- 常用 ---------------- */}
-      <div className="settings-section">{t.settings.commonSection}</div>
-      <div className="settings-hint">
-        {t.settings.planSection}: {t.settings.planAsr} — {asrSummary()} · {t.settings.planLlm} —{' '}
-        {llmSummary()}
-      </div>
-      {/* said once for the whole panel: every 测试连接 button below costs one
-          minimal billable request, and tests only ever run on a click */}
-      <div className="settings-hint">{t.settings.testFeeNote}</div>
+    <div className="settings settings-workspace">
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="设置分类">
+          {categories.map((item) => <button key={item.id} type="button"
+            aria-current={category === item.id ? 'page' : undefined}
+            onClick={() => setCategory(item.id)}>{item.title}</button>)}
 
-      {window.mc.platform === 'darwin' && (
-        <div className="settings-hint">{t.settings.macAudioHint}</div>
-      )}
+        </nav>
+        <div className="settings-content" ref={contentRef}>
+          <header className="settings-category-header"><h2>{selected.title}</h2><p>{selected.description}</p></header>
+          <fieldset className="settings-fields" disabled={saving}
+            onChangeCapture={() => { setSaveMessage(''); setSaveError(''); }}>
+            <section hidden={category !== 'asr'}>
+              <div className="settings-toggle-row">
+                <div><strong>自动翻译成中文</strong><p>开启后，新转录的原文下方将显示中文译文。</p></div>
+                <button type="button" role="switch" aria-checked={autoTranslate} aria-label="自动翻译成中文"
+                  className={autoTranslate ? 'btn btn-on' : 'btn'} onClick={() => {
+                    setAutoTranslate(value => !value); setSaveMessage('');
+                  }}>{autoTranslate ? '已开启' : '已关闭'}</button>
+              </div>
       <div className="settings-row">
-        <label>{t.settings.asrBackend}</label>
+        <label>识别模式</label>
         <select value={asrBackend} onChange={(e) => setAsrBackend(e.target.value as AsrBackend)}>
           <optgroup label={t.settings.asrLocalGroup}>
-            <option value="local-realtime">{t.settings.asrLocalRealtime}</option>
-            <option value="local">{t.settings.asrLocalWhisper}</option>
+            <option value="local-realtime">本地识别服务（离线，实时，需部署后端引擎识别）</option>
+            <option value="local">本地 Whisper（离线，非实时，点击即用）</option>
           </optgroup>
           <optgroup label={t.settings.asrCloudGroup}>
-            <option value="cloud-realtime">{t.settings.asrCloudRealtime}</option>
-            <option value="cloud">{t.settings.asrCloudSeg}</option>
+            <option value="cloud-realtime">云端实时流式（边说边出字，低延迟，推荐）</option>
+            <option value="cloud">云端分段识别（切片上传，延迟高）</option>
           </optgroup>
         </select>
       </div>
@@ -558,7 +559,6 @@ export function SettingsPanel({
       {asrBackend === 'cloud-realtime' && (
         <>
           <div className="settings-row">
-            <label>{t.settings.providerPreset}</label>
             {providerSelect('asr-realtime', rtBaseUrl, rtModel, (p) => {
               setRtBaseUrl(p.baseUrl);
               setRtModel(p.model);
@@ -570,7 +570,6 @@ export function SettingsPanel({
       {asrBackend === 'cloud' && (
         <>
           <div className="settings-row">
-            <label>{t.settings.providerPreset}</label>
             {providerSelect('asr-segment', cloudBaseUrl, cloudModel, (p) => {
               setCloudBaseUrl(p.baseUrl);
               setCloudModel(p.model);
@@ -580,7 +579,7 @@ export function SettingsPanel({
         </>
       )}
       <div className="settings-row">
-        <label>{t.settings.asrLanguage}</label>
+        <label>会议识别语言</label>
         <select value={language} onChange={(e) => setLanguage(e.target.value as AsrLanguage)}>
           <option value="auto">{t.settings.asrLangAuto}</option>
           <option value="chinese">{t.settings.asrLangZh}</option>
@@ -589,10 +588,11 @@ export function SettingsPanel({
         </select>
       </div>
 
+
+            </section>
+            <section hidden={category !== 'llm'}>
+
       <div className="settings-row">
-        <label>
-          {t.settings.planLlm} · {t.settings.providerPreset}
-        </label>
         {providerSelect('text-llm', baseUrl, model, (p) => {
           setBaseUrl(p.baseUrl);
           setModel(p.model);
@@ -608,14 +608,9 @@ export function SettingsPanel({
         </select>
       </div>
 
-      <div className="settings-row">
-        <label>{t.settings.uiLang}</label>
-        <select value={uiLang} onChange={(e) => setUiLang(e.target.value as UiLang)}>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-          <option value="ja">日本語</option>
-        </select>
-      </div>
+
+            </section>
+            <section hidden={category !== 'appearance'}>
       <div className="settings-row">
         <label>{t.settings.theme}</label>
         <select value={theme} onChange={(e) => setTheme(e.target.value as ThemeMode)}>
@@ -657,6 +652,8 @@ export function SettingsPanel({
         <span className="settings-inline-hint">{t.settings.autoLaunchHint}</span>
       </div>
 
+            </section>
+            <section hidden={category !== 'audio'}>
       <div className="settings-section">{t.settings.audioSection}</div>
       <div className="settings-row">
         <label>{t.settings.themDevice}</label>
@@ -672,74 +669,16 @@ export function SettingsPanel({
       </div>
       <div className="settings-hint">{t.settings.otherHint}</div>
 
-      {onOpenHelp && (
-        <div className="settings-row">
-          <button className="btn" onClick={onOpenHelp}>
-            {t.help.title}
-          </button>
-          <span className="settings-inline-hint">{t.settings.helpHint}</span>
-        </div>
-      )}
-
-      {onRerunWizard && (
-        <div className="settings-row">
-          <button className="btn" onClick={onRerunWizard}>
-            {t.settings.rerunWizard}
-          </button>
-          <span className="settings-inline-hint">{t.settings.rerunWizardHint}</span>
-        </div>
-      )}
-
-      {/* ---------------- 高级 ---------------- */}
-      <details className="settings-advanced">
-        <summary>{t.settings.advancedSection}</summary>
-        <div className="settings-hint">{t.settings.advancedHint}</div>
-
-        {onOpenDiagnostics && (
-          <div className="settings-row">
-            <button className="btn" onClick={onOpenDiagnostics}>
-              {t.diagnostics.title}
-            </button>
-            <span className="settings-inline-hint">{t.diagnostics.intro}</span>
-          </div>
-        )}
-
-        <div className="settings-section">{t.settings.textSection}</div>
-        <div className="settings-row">
-          <label>{t.settings.baseUrl}</label>
-          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} spellCheck={false} />
-        </div>
-        <div className="settings-row">
-          <label>{t.settings.model}</label>
-          <input value={model} onChange={(e) => setModel(e.target.value)} spellCheck={false} />
-        </div>
-
+            </section>
+            <section hidden={category !== 'vision'}>
         <div className="settings-section">{t.settings.visionSection}</div>
         <div className="settings-hint">{t.settings.visionHint}</div>
         <div className="settings-row">
-          <label>{t.settings.providerPreset}</label>
           {providerSelect('vision', visionBaseUrl, visionModel, (p) => {
             setVisionBaseUrl(p.baseUrl);
             setVisionModel(p.model);
-            setVisionProxy(p.defaultProxyUrl ?? '');
+            if (p.id) setVisionProxy(p.defaultProxyUrl ?? '');
           })}
-        </div>
-        <div className="settings-row">
-          <label>{t.settings.visionBaseUrl}</label>
-          <input
-            value={visionBaseUrl}
-            onChange={(e) => setVisionBaseUrl(e.target.value)}
-            spellCheck={false}
-            placeholder={t.settings.visionBaseUrlPlaceholder}
-          />
-        </div>
-        <div className="settings-row">
-          <label>{t.settings.visionModel}</label>
-          <input
-            value={visionModel}
-            onChange={(e) => setVisionModel(e.target.value)}
-            spellCheck={false}
-          />
         </div>
         {keyRow(t.settings.visionApiKey, visionKey, 'vision', visionTarget())}
         <div className="settings-row">
@@ -752,33 +691,18 @@ export function SettingsPanel({
           />
         </div>
 
-        <div className="settings-section">{t.settings.asrSection}</div>
-        <div className="settings-row">
-          <label>{t.settings.rtBaseUrl}</label>
-          <input value={rtBaseUrl} onChange={(e) => setRtBaseUrl(e.target.value)} spellCheck={false} />
+            </section>
+            <section hidden={category !== 'help'}>
+              <SettingsHelp onConfigure={(next) => setCategory(next)} />
+            </section>
+          </fieldset>
         </div>
-        <div className="settings-row">
-          <label>{t.settings.rtModel}</label>
-          <input value={rtModel} onChange={(e) => setRtModel(e.target.value)} spellCheck={false} />
-        </div>
-        <div className="settings-row">
-          <label>{t.settings.cloudBaseUrl}</label>
-          <input
-            value={cloudBaseUrl}
-            onChange={(e) => setCloudBaseUrl(e.target.value)}
-            spellCheck={false}
-          />
-        </div>
-        <div className="settings-row">
-          <label>{t.settings.cloudModel}</label>
-          <input
-            value={cloudModel}
-            onChange={(e) => setCloudModel(e.target.value)}
-            spellCheck={false}
-          />
-        </div>
-      </details>
-
+      </div>
+      <footer className="settings-footer">
+        <div className="settings-feedback">
+          {saveError ? <p role="alert" className="settings-save-error">{saveError}</p>
+            : <p role="status">{saveMessage || '修改后点击保存设置，切换分类会保留尚未保存的输入。'}</p>}
+          <small>{t.settings.testFeeNote}</small>
       {confirmWeak && (
         <div className="settings-warn">
           <div>{t.settings.weakCryptoWarning}</div>
@@ -793,14 +717,14 @@ export function SettingsPanel({
         </div>
       )}
 
-      <div className="settings-actions">
-        <button className="btn btn-primary" onClick={requestSave} disabled={saving}>
-          {saving ? t.settings.saving : t.settings.save}
-        </button>
-        <button className="btn" onClick={onClose}>
-          {t.settings.cancel}
-        </button>
-      </div>
+        </div>
+        <div className="settings-actions">
+          <button className="btn" onClick={onClose} disabled={saving}>关闭</button>
+          <button className="btn btn-primary" onClick={requestSave} disabled={saving || anyTesting}>
+            {saving ? t.settings.saving : '保存设置'}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

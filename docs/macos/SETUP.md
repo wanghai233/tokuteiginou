@@ -28,7 +28,7 @@ Engineering details live in the [port SDD](macos-port-sdd.md).
 ## Install & run
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
+git clone https://github.com/wanghai233/tokuteiginou.git
 cd MeetingCopilot
 npm install        # postinstall applies patches/ (transformers.js patch — do not remove)
 npm run build

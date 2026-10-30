@@ -116,6 +116,8 @@ export async function chatOnce(
     },
     body: JSON.stringify({
       model: config.model,
+      ...(new URL(config.baseUrl).hostname === 'api.deepseek.com' && config.model === 'deepseek-flash'
+        ? { thinking: { type: 'disabled' } } : {}),
       messages,
       stream: false,
       temperature: opts?.temperature ?? 0.5,
@@ -153,6 +155,8 @@ export async function chatStream(
     },
     body: JSON.stringify({
       model: config.model,
+      ...(new URL(config.baseUrl).hostname === 'api.deepseek.com' && config.model === 'deepseek-flash'
+        ? { thinking: { type: 'disabled' } } : {}),
       messages,
       stream: true,
       temperature: 0.5,

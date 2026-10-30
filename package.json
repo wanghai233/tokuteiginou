@@ -1,13 +1,13 @@
 {
   "name": "meeting-copilot",
-  "version": "0.2.0-beta.1",
-  "description": "Real-time meeting/interview copilot for Windows and macOS: streaming ASR (local FunASR / cloud) and first-person answers via BYOK LLM",
+  "version": "0.3.0-beta.1",
+  "description": "Windows foreign-language meeting and interview copilot: streaming ASR, optional Chinese translation and first-person BYOK answers, focused on Japanese",
   "main": "./out/main/index.js",
   "author": "JWM0203",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JWM0203/MeetingCopilot.git"
+    "url": "https://github.com/wanghai233/tokuteiginou.git"
   },
   "private": true,
   "scripts": {
@@ -59,5 +59,9 @@
     "onnxruntime-node@1.21.0": true,
     "protobufjs@7.6.5": true,
     "sharp@0.34.5": true
-  }
+  },
+  "bugs": {
+    "url": "https://github.com/wanghai233/tokuteiginou/issues"
+  },
+  "homepage": "https://github.com/wanghai233/tokuteiginou#readme"
 }

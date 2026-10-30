@@ -25,6 +25,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Python sidecar tests
+        run: npm run test:python
+
       # typecheck + unit tests + build; dist:win re-runs the build and also
       # hard-fails if patch-package did not survive the install
       - name: Verify
@@ -66,6 +73,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -78,6 +87,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: docs/user/RELEASE_NOTES_${{ github.ref_name }}.md
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: artifacts/**/*

@@ -19,7 +19,7 @@ For people using the packaged build. To run from source, see the Development sec
 
 ## Which file to download
 
-The [Releases page](https://github.com/JWM0203/MeetingCopilot/releases/latest) has two:
+The [Releases page](https://github.com/wanghai233/tokuteiginou/releases/latest) has two:
 
 | File | Type | Best for |
 |---|---|---|

@@ -19,7 +19,7 @@ MeetingCopilot 诞生于 Windows：通过**系统回环音频**直接采集对�
 ## 安装与启动
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
+git clone https://github.com/wanghai233/tokuteiginou.git
 cd MeetingCopilot
 npm install        # postinstall 自动应用 patches/（transformers.js 补丁，勿删）
 npm run build

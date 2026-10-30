@@ -71,7 +71,7 @@ const MODEL_ID = 'onnx-community/whisper-large-v3-turbo-ONNX';
 /** tray 「检查更新」 (Phase 4). A real updater is Phase 5; until then the honest
  * answer is the releases page, opened through the same allowlist as every other
  * documentation link. */
-const RELEASES_URL = 'https://github.com/JWM0203/MeetingCopilot/releases/latest';
+const RELEASES_URL = 'https://github.com/wanghai233/tokuteiginou/releases/latest';
 
 /** Region-selection overlay: shows the captured screen as an opaque bg (so a
  * content-protected window never renders black locally) and lets the user drag
@@ -110,6 +110,7 @@ if (!app.requestSingleInstanceLock()) {
 
 function bootstrap(): void {
   let win: BrowserWindow | null = null;
+  let settingsWin: BrowserWindow | null = null;
   /** first-run wizard window; mutually exclusive with `win` until completion */
   let setupWin: BrowserWindow | null = null;
   /** the wizard was reopened from a running main window (设置 → 重新运行配置
@@ -130,7 +131,7 @@ function bootstrap(): void {
   const tray = new AppTray();
 
   /** main-process strings in the current UI language */
-  const T = () => mainStrings(settings.data.ui.lang, osLang);
+  const T = () => mainStrings('zh', 'zh');
 
   /** getPublic() + real knowledge char count (KB lives outside settings.json) */
   function publicSettings(): PublicSettings {
@@ -353,6 +354,8 @@ function bootstrap(): void {
         backgroundThrottling: false,
       },
     });
+    win.on('maximize', () => win?.webContents.send(IPC.winMaximizedChanged, true));
+    win.on('unmaximize', () => win?.webContents.send(IPC.winMaximizedChanged, false));
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setContentProtection(settings.data.ui.stealth);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -626,17 +629,46 @@ function bootstrap(): void {
       }
       asr.flush();
     });
+    ipcMain.handle(IPC.settingsOpen, () => {
+      if (settingsWin && !settingsWin.isDestroyed()) {
+        if (settingsWin.isMinimized()) settingsWin.restore();
+        settingsWin.show();
+        settingsWin.focus();
+        return;
+      }
+      settingsWin = new BrowserWindow({
+        title: 'MeetingCopilot 设置', width: 720, height: 760,
+        minWidth: 620, minHeight: 560, maxWidth: 900, show: false, autoHideMenuBar: true,
+        alwaysOnTop: true, maximizable: false,
+        webPreferences: {
+          preload: join(__dirname, '../preload/index.js'),
+          contextIsolation: true, nodeIntegration: false,
+        },
+      });
+      settingsWin.setAlwaysOnTop(true, 'screen-saver');
+      settingsWin.setContentProtection(settings.data.ui.stealth);
+      settingsWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      settingsWin.webContents.on('will-navigate', (e) => e.preventDefault());
+      settingsWin.once('ready-to-show', () => { settingsWin?.show(); settingsWin?.focus(); });
+      settingsWin.on('closed', () => { settingsWin = null; });
+      if (process.env.ELECTRON_RENDERER_URL) {
+        void settingsWin.loadURL(`${process.env.ELECTRON_RENDERER_URL}/?page=settings`);
+      } else {
+        void settingsWin.loadFile(join(__dirname, '../renderer/index.html'), { query: { page: 'settings' } });
+      }
+    });
     ipcMain.handle(IPC.settingsGet, () => publicSettings());
     // pull-based replay: renderer asks after subscribing, so instant-ready
     // cloud engines can't race the subscription (stuck "模型加载中" bug)
     ipcMain.handle(IPC.asrReplay, () => ({ ready: asr.lastReady, status: asr.lastStatus }));
     ipcMain.handle(IPC.settingsSet, (_e, patch: SettingsPatch) => {
-      settings.applyPatch(patch);
+      settings.applyPatch({ ...patch, ui: { ...patch.ui, lang: 'zh' } });
       if (patch.ui?.hotkeyToggle !== undefined || patch.ui?.hotkeyShot !== undefined) {
         registerHotkeys();
       }
       if (patch.ui?.stealth !== undefined) {
         win?.setContentProtection(patch.ui.stealth);
+        settingsWin?.setContentProtection(patch.ui.stealth);
       }
       // the tray menu is a snapshot: rebuild it in the newly chosen language
       if (patch.ui?.lang !== undefined) refreshTray();
@@ -660,7 +692,11 @@ function bootstrap(): void {
       } else if (patch.asr?.language) {
         asr.setLanguage(patch.asr.language);
       }
-      return publicSettings();
+      const updated = publicSettings();
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(IPC.settingsChanged, updated);
+      }
+      return updated;
     });
     // ---- first-run wizard state (settings v2) ----
     let wizardReadyLogged = false;
@@ -926,6 +962,13 @@ function bootstrap(): void {
       win?.setContentProtection(on);
       return on;
     });
+    ipcMain.handle(IPC.winIsMaximized, () => win?.isMaximized() ?? false);
+    ipcMain.handle(IPC.winToggleMaximize, () => {
+      if (!win || win.isDestroyed()) return false;
+      if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+      return win.isMaximized();
+    });
     ipcMain.on(IPC.winHide, () => win?.hide());
     ipcMain.on(IPC.appQuit, () => app.quit());
 
@@ -1046,6 +1089,7 @@ function bootstrap(): void {
         { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey },
         buildTranslateMessages(text),
         { onDelta: () => {} },
+        AbortSignal.timeout(30_000),
       );
       return r.text;
     });

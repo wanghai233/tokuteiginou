@@ -71,7 +71,7 @@ function completionBlocked(
 
 export function OnboardingApp() {
   const [step, setStep] = useState(FIRST_STEP);
-  const [lang, setLang] = useState<UiLang>('zh');
+  const lang: UiLang = 'zh';
   const [plan, setPlan] = useState<OnboardingPlan>('recommended');
   const [shareMimoKey, setShareMimoKey] = useState(true);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
@@ -100,7 +100,7 @@ export function OnboardingApp() {
         if (!alive) return;
         setSettings(s);
         setInfo(a);
-        setLang(s.ui.lang);
+
         applyTheme(s.ui.theme);
         setMicEnabled(s.audio.micEnabled);
         setMicDeviceId(s.audio.micDeviceId ?? '');
@@ -121,16 +121,6 @@ export function OnboardingApp() {
     // boot once; `t` is only read for the failure message
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const toggleLang = useCallback(async () => {
-    const next: UiLang = lang === 'zh' ? 'en' : lang === 'en' ? 'ja' : 'zh';
-    setLang(next);
-    try {
-      setSettings(await window.mcSetup.setSettings({ ui: { lang: next } }));
-    } catch {
-      /* the wizard still renders in the new language; the patch retries on完成 */
-    }
-  }, [lang]);
 
   const saveAndExit = useCallback(async () => {
     try {
@@ -244,9 +234,7 @@ export function OnboardingApp() {
             MeetingCopilot
             {info ? ` · ${t.common.version(info.version, info.platform)}` : ''}
           </span>
-          <button className="btn btn-sm" onClick={() => void toggleLang()}>
-            {t.common.langToggle}
-          </button>
+
         </div>
         <div className="setup-steps">
           {stepLabels.map((label, i) => {

@@ -23,6 +23,7 @@
 export type ProviderCapability = 'text-llm' | 'vision' | 'asr-realtime' | 'asr-segment';
 
 export type ProviderId =
+  | 'openai'
   | 'deepseek'
   | 'aliyun-dashscope-cn'
   | 'aliyun-dashscope-intl'
@@ -82,6 +83,8 @@ export interface ProviderPreset {
  * Exact hostname matches only — no suffix matching, ever.
  */
 export const EXTERNAL_LINK_ALLOWED_HOSTS: readonly string[] = [
+  'platform.openai.com',
+  'developers.openai.com',
   'platform.deepseek.com',
   'api-docs.deepseek.com',
   'bailian.console.aliyun.com',
@@ -95,6 +98,14 @@ export const EXTERNAL_LINK_ALLOWED_HOSTS: readonly string[] = [
 ];
 
 // ---------- per-provider help ----------
+
+const openaiHelp: ProviderHelp = {
+  platformUrl: 'https://platform.openai.com/',
+  keyUrl: 'https://platform.openai.com/api-keys',
+  docsUrl: 'https://developers.openai.com/api/docs/guides/images-vision',
+  stepsZh: ['打开 OpenAI API 平台。', '创建 API Key 并确认账户有 API 使用额度。', '粘贴 Key，选择模型后测试连接；此处使用 API Key 接入。'],
+  stepsEn: ['Open the OpenAI API platform.', 'Create an API key and check API credits.', 'Paste the key, select a model, and test the connection.'],
+};
 
 const deepseekHelp: ProviderHelp = {
   platformUrl: 'https://platform.deepseek.com/',
@@ -255,7 +266,7 @@ const geminiHelp: ProviderHelp = {
 };
 
 const customHelp: ProviderHelp = {
-  docsUrl: 'https://github.com/JWM0203/MeetingCopilot',
+  docsUrl: 'https://github.com/wanghai233/tokuteiginou',
   stepsZh: [
     '准备一个 OpenAI 兼容的服务地址（以 /v1 结尾）与模型名称。',
     '在高级设置中填写 Base URL、模型与 API Key。',
@@ -273,6 +284,7 @@ const customHelp: ProviderHelp = {
 /** help metadata by provider — exported so the UI can show INTL guidance
  * even though no INTL preset ships yet. */
 export const PROVIDER_HELP: Record<ProviderId, ProviderHelp> = {
+  openai: openaiHelp,
   deepseek: deepseekHelp,
   'aliyun-dashscope-cn': aliyunCnHelp,
   'aliyun-dashscope-intl': aliyunIntlHelp,
@@ -289,12 +301,12 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     id: 'deepseek.text.fast',
     providerId: 'deepseek',
     capability: 'text-llm',
-    nameZh: 'DeepSeek 快速·非思考 (deepseek-chat)',
-    nameEn: 'DeepSeek fast · non-thinking (deepseek-chat)',
+    nameZh: 'DeepSeek V4.1 Flash · 实时提词（非思考）',
+    nameEn: 'DeepSeek V4.1 Flash · non-thinking',
     descriptionZh: '首个字最快，适合实时会议问答，默认选择。',
     descriptionEn: 'Fastest first token; the default for live meeting answers.',
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     region: 'cn',
     recommended: true,
     help: deepseekHelp,
@@ -337,6 +349,20 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: 'mimo-v2.5-pro',
     region: 'cn',
     help: mimoHelp,
+  },
+  {
+    id: 'openai.text.fast', providerId: 'openai', capability: 'text-llm',
+    nameZh: 'ChatGPT · GPT-4.1 mini', nameEn: 'ChatGPT · GPT-4.1 mini',
+    descriptionZh: '通过 OpenAI API 提供流式提词回答与中文翻译。',
+    descriptionEn: 'Streaming answers and Chinese translation through the OpenAI API.',
+    baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', help: openaiHelp,
+  },
+  {
+    id: 'openai.vision', providerId: 'openai', capability: 'vision',
+    nameZh: 'ChatGPT · GPT-4.1 mini', nameEn: 'ChatGPT · GPT-4.1 mini',
+    descriptionZh: '使用支持图片输入的模型进行截图问答。',
+    descriptionEn: 'Screenshot questions with an image-capable model.',
+    baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', defaultProxyUrl: '', help: openaiHelp,
   },
   // ---- realtime (streaming) ASR ----
   {
@@ -472,12 +498,15 @@ export function findPresetByEndpoint(
 ): ProviderPreset | undefined {
   if (!baseUrl || !model) return undefined;
   const url = normalizeBaseUrl(baseUrl);
+  // Preserve recognition of existing profiles without rewriting their model.
+  const lookupModel = url === 'https://api.deepseek.com/v1' && model === 'deepseek-chat'
+    ? 'deepseek-flash' : model;
   return PROVIDER_PRESETS.find(
     (p) =>
       (capability === undefined || p.capability === capability) &&
       p.baseUrl !== '' &&
       normalizeBaseUrl(p.baseUrl) === url &&
-      p.model === model,
+      p.model === lookupModel,
   );
 }
 

@@ -20,7 +20,6 @@ import { deriveServiceHealth } from '../shared/healthState';
 import { LoopbackCapture } from './audio/loopbackCapture';
 import { MicCapture, listMics } from './audio/micCapture';
 import { TranscriptPanel } from './components/TranscriptPanel';
-import { SettingsPanel } from './components/SettingsPanel';
 import { ServiceHealthPanel } from './components/ServiceHealthPanel';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { HelpPanel } from './components/HelpPanel';
@@ -75,6 +74,22 @@ export function App() {
   const [asr, setAsr] = useState<AsrUiState>({ phase: 'loading', workerState: 'loading' });
   const [capturing, setCapturing] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    const off = window.mc.onMaximizedChanged(setMaximized);
+    void window.mc.isMaximized().then(setMaximized);
+    return off;
+  }, []);
+  useEffect(() => {
+    if (showSettings) {
+      setShowSettings(false);
+      void window.mc.openSettings();
+    }
+  }, [showSettings]);
+  useEffect(() => window.mc.onSettingsChanged((next) => {
+    setSettings(next);
+    answerLangRef.current = next.llm.answerLang;
+  }), []);
   const [showHealth, setShowHealth] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -318,7 +333,8 @@ export function App() {
                     endTs: ev.timings.speechEndTs,
                     e2eMs,
                     inferMs,
-                  }),
+                    translating: settingsRef.current?.asr.autoTranslate ?? false,
+                  }, { mergeWindowMs: -10000, maxMergedChars: 600, maxSegments: 500 }),
                 }
               : s,
           ),
@@ -474,31 +490,52 @@ export function App() {
     }
   }, [settings, mics]);
 
-  const setSeg = useCallback(
-    (segId: number, patch: Partial<TranscriptSegment>) => {
-      const sid = currentIdRef.current;
-      setSessions((list) =>
-        list.map((s) =>
-          s.id === sid
-            ? { ...s, segments: (s.segments ?? []).map((g) => (g.id === segId ? { ...g, ...patch } : g)) }
-            : s,
-        ),
-      );
-    },
-    [],
-  );
+  // Queue translations outside state updaters. IDs include the session and text,
+  // so a late response cannot overwrite a different meeting or edited segment.
+  const translationJobs = useRef(new Set<string>());
+  const translationQueue = useRef(Promise.resolve());
+  const requestTranslation = useCallback((sid: string, seg: TranscriptSegment, automatic = false) => {
+    const key = JSON.stringify([sid, seg.id, seg.text]);
+    if (translationJobs.current.has(key)) return;
+    translationJobs.current.add(key);
+    const update = (patch: Partial<TranscriptSegment>) => patchSession(sid, (session) => ({
+      ...session,
+      segments: (session.segments ?? []).map((item) =>
+        item.id === seg.id && item.text === seg.text ? { ...item, ...patch } : item),
+    }));
+    update({ translating: true, translation: undefined });
+    translationQueue.current = translationQueue.current.then(async () => {
+      try {
+        if (automatic && !settingsRef.current?.asr.autoTranslate) {
+          update({ translating: false });
+          return;
+        }
+        const session = sessionsRef.current.find((item) => item.id === sid);
+        if (!session?.segments?.some((item) => item.id === seg.id && item.text === seg.text)) return;
+        const zh = await window.mc.translate(seg.text);
+        if (!zh.trim()) throw new Error('Empty translation');
+        update({ translation: zh, translating: false });
+      } catch {
+        update({ translation: '翻译失败，请点击“译”重试；请检查大模型连接。', translating: false });
+      }
+      // Keep the key until an explicit retry. React may render the previous
+      // translating=true snapshot before the completion update commits.
+    });
+  }, [patchSession]);
 
-  const translateSegment = useCallback(
-    (seg: TranscriptSegment) => {
-      if (seg.translating) return; // re-translating an already-translated bubble is allowed
-      setSeg(seg.id, { translating: true });
-      window.mc
-        .translate(seg.text)
-        .then((zh) => setSeg(seg.id, { translation: zh, translating: false }))
-        .catch(() => setSeg(seg.id, { translation: tRef.current.app.translateFail, translating: false }));
-    },
-    [setSeg],
-  );
+  useEffect(() => {
+    for (const session of sessions) {
+      for (const seg of session.segments ?? []) {
+        if (seg.translating) requestTranslation(session.id, seg, true);
+      }
+    }
+  }, [sessions, requestTranslation]);
+
+  const translateSegment = useCallback((seg: TranscriptSegment) => {
+    if (seg.translating) return;
+    translationJobs.current.delete(JSON.stringify([currentIdRef.current, seg.id, seg.text]));
+    requestTranslation(currentIdRef.current, seg);
+  }, [requestTranslation]);
 
   const toggleStealth = useCallback(async () => {
     if (!settings) return;
@@ -813,6 +850,10 @@ export function App() {
           <button className="btn" onClick={() => window.mc.hide()} title={t.titlebar.hideTitle}>
             —
           </button>
+          <button className="btn" onClick={() => void window.mc.toggleMaximize().then(setMaximized)}
+            title={maximized ? '还原窗口' : '最大化窗口'} aria-label={maximized ? '还原窗口' : '最大化窗口'}>
+            {maximized ? '❐' : '□'}
+          </button>
           <button className="btn btn-close" onClick={() => window.mc.quit()} title={t.titlebar.quitTitle}>
             ✕
           </button>
@@ -863,30 +904,6 @@ export function App() {
           onOpenDiagnostics={() => {
             setShowHelp(false);
             setShowDiagnostics(true);
-          }}
-        />
-      )}
-
-      {showSettings && settings && (
-        <SettingsPanel
-          settings={settings}
-          onSaved={(s) => {
-            setSettings(s);
-            answerLangRef.current = s.llm.answerLang;
-            setShowSettings(false);
-          }}
-          onClose={() => setShowSettings(false)}
-          onRerunWizard={() => {
-            setShowSettings(false);
-            void window.mc.rerunOnboarding();
-          }}
-          onOpenDiagnostics={() => {
-            setShowSettings(false);
-            setShowDiagnostics(true);
-          }}
-          onOpenHelp={() => {
-            setShowSettings(false);
-            setShowHelp(true);
           }}
         />
       )}

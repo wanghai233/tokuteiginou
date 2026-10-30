@@ -19,6 +19,8 @@ import {
 
 export interface McApi {
   readonly platform: NodeJS.Platform;
+  openSettings(): Promise<void>;
+  onSettingsChanged(cb: (settings: PublicSettings) => void): () => void;
   getSettings(): Promise<PublicSettings>;
   setSettings(patch: SettingsPatch): Promise<PublicSettings>;
   /** first-run wizard state (the main window only reads it / dismisses the
@@ -83,12 +85,21 @@ export interface McApi {
   getDiagnostics(): Promise<string>;
   /** reveal %APPDATA%/MeetingCopilot (settings, sessions, knowledge) */
   openLogsFolder(): Promise<boolean>;
+  toggleMaximize(): Promise<boolean>;
+  isMaximized(): Promise<boolean>;
+  onMaximizedChanged(cb: (maximized: boolean) => void): () => void;
   hide(): void;
   quit(): void;
 }
 
 const api: McApi = {
   platform: process.platform,
+  openSettings: () => ipcRenderer.invoke(IPC.settingsOpen),
+  onSettingsChanged: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, settings: PublicSettings) => cb(settings);
+    ipcRenderer.on(IPC.settingsChanged, listener);
+    return () => ipcRenderer.removeListener(IPC.settingsChanged, listener);
+  },
   getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
   setSettings: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
   getOnboarding: () => ipcRenderer.invoke(IPC.onboardingGet),
@@ -140,6 +151,13 @@ const api: McApi = {
   providerTest: (req) => ipcRenderer.invoke(IPC.providerTest, req),
   getDiagnostics: () => ipcRenderer.invoke(IPC.diagnosticsGet),
   openLogsFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder),
+  toggleMaximize: () => ipcRenderer.invoke(IPC.winToggleMaximize),
+  isMaximized: () => ipcRenderer.invoke(IPC.winIsMaximized),
+  onMaximizedChanged: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, maximized: boolean) => cb(maximized);
+    ipcRenderer.on(IPC.winMaximizedChanged, listener);
+    return () => ipcRenderer.removeListener(IPC.winMaximizedChanged, listener);
+  },
   hide: () => ipcRenderer.send(IPC.winHide),
   quit: () => ipcRenderer.send(IPC.appQuit),
 };
